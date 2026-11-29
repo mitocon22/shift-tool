@@ -268,6 +268,33 @@
     }
     .ics-btn:hover { background: #0062cc; }
     .ics-btn.added, .ics-btn.added:hover { background: #34c759; }
+    .ics-btn:active, .off-copy-btn:active { transform: scale(0.95); }
+    .ics-btn-inner { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+
+    /* ローディング → チェック */
+    .ics-spinner {
+      width: 18px; height: 18px; border: 2.5px solid rgba(255,255,255,0.4);
+      border-top-color: white; border-radius: 50%; animation: ics-spin 0.7s linear infinite;
+    }
+    @keyframes ics-spin { to { transform: rotate(360deg); } }
+    .ics-check { width: 20px; height: 20px; }
+    .ics-check circle { fill: white; transform-origin: center; animation: ics-pop 0.3s ease-out; }
+    .ics-check path {
+      fill: none; stroke: #34c759; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+      stroke-dasharray: 20; stroke-dashoffset: 20; animation: ics-draw 0.35s 0.15s ease-out forwards;
+    }
+    @keyframes ics-pop { from { transform: scale(0); } to { transform: scale(1); } }
+    @keyframes ics-draw { to { stroke-dashoffset: 0; } }
+
+    /* トースト通知 */
+    .toast {
+      position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; z-index: 1000;
+      transform: translate(-50%, -150%); opacity: 0;
+      background: #1c1c1e; color: white; font-size: 14px; font-weight: 700;
+      padding: 11px 20px; border-radius: 22px; box-shadow: 0 4px 16px rgba(0,0,0,0.18);
+      transition: transform 0.3s ease, opacity 0.3s ease; pointer-events: none; white-space: nowrap;
+    }
+    .toast.show { transform: translate(-50%, 0); opacity: 1; }
 
     /* 休みの日コピー */
     .off-copy {
@@ -282,8 +309,14 @@
     .off-copy-btn {
       flex-shrink: 0; padding: 9px 14px; background: #e8f0fe; color: #1a56b0;
       border: none; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer;
+      transition: all 0.18s;
     }
     .off-copy-btn.copied { background: #34c759; color: white; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .ics-spinner, .ics-check circle, .ics-check path { animation: none; stroke-dashoffset: 0; }
+      .toast { transition: none; }
+    }
 
     .reset-btn {
       background: #f2f2f7; color: #636366; border: none;
@@ -296,6 +329,7 @@
   </style>
 </head>
 <body>
+<div class="toast" id="toast"></div>
 <div class="container">
   <!-- ホーム画面追加バナー（iOSのみ表示） -->
   <div class="add-to-home" id="addToHomeBanner" style="display:none;">
@@ -829,6 +863,7 @@
     const offBtn = document.getElementById('offCopyBtn');
     offBtn.textContent = '📋 コピー';
     offBtn.classList.remove('copied');
+    clearTimeout(icsTimer);
     const icsBtn = document.getElementById('icsBtn');
     icsBtn.textContent = '📅 カレンダーに追加';
     icsBtn.classList.remove('added');
@@ -856,10 +891,23 @@
   function copyOffDays() {
     const text = document.getElementById('offCopyText').textContent;
     const btn = document.getElementById('offCopyBtn');
-    const done = () => { btn.textContent = '✅ コピー済み'; btn.classList.add('copied'); };
+    const done = () => {
+      btn.textContent = '✅ コピー済み';
+      btn.classList.add('copied');
+      showToast('📋 休みの日をコピーしました');
+    };
     if (navigator.clipboard) {
       navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
     } else { fallbackCopy(text, done); }
+  }
+
+  let toastTimer;
+  function showToast(message) {
+    const el = document.getElementById('toast');
+    el.textContent = message;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
   }
 
   function fallbackCopy(text, callback) {
@@ -971,11 +1019,17 @@
     a.download = 'shift.ics';
     a.click();
     URL.revokeObjectURL(url);
-    // 押したことが分かるように表示を変える（もう一度押すこともできる）
+    // 押したことが分かるように、ローディング → チェックに変える（もう一度押すこともできる）
     const btn = document.getElementById('icsBtn');
-    btn.textContent = '✅ 追加済み（もう一度押すと再追加）';
-    btn.classList.add('added');
+    btn.classList.remove('added');
+    btn.innerHTML = '<span class="ics-btn-inner"><span class="ics-spinner"></span>追加中…</span>';
+    clearTimeout(icsTimer);
+    icsTimer = setTimeout(() => {
+      btn.innerHTML = '<span class="ics-btn-inner"><svg class="ics-check" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10"/><path d="M5.5 10.5l3 3 6-6.5"/></svg>追加済み（もう一度押すと再追加）</span>';
+      btn.classList.add('added');
+    }, 700);
   }
+  let icsTimer;
 
   function dismissBanner() {
     document.getElementById('addToHomeBanner').style.display = 'none';
